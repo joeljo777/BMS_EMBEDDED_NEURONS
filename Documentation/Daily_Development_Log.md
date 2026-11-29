@@ -1,27 +1,30 @@
 # Daily Development Log
 
-## Day 2 — 28 November 2026
+## Day 3 — 29 November 2026
 
 **Project:** Intelligent Battery Management System (BMS) with Advanced Fault Diagnosis and Adaptive Protection for Electric Mobility  
 **Platform:** MATLAB Simulink (R2026b)  
 **Battery Configuration:** 4S1P LiFePO₄ battery pack (15 Ah)  
-**Date:** 28 November 2026
+**Date:** 29 November 2026
 
 ---
 
 ### Work Completed Today
 
-#### 1. Model Architecture Framing & Subsystem Area Annotations
-- Enforced clean Model-Based Design (MBD) standards across all model hierarchy levels by introducing designated **Area Annotations**:
-  - **Top-Level BMS System Boundary:** Enclosed the complete top-level simulation architecture (`Battery Plant`, `Sensor Model`, `BMS Controller`, `Protection Sys.`, `Monitoring`, and dynamic excitation blocks) within an annotated **`BMS`** visual boundary.
-  - **Battery Plant Subsystem:** Added dedicated **`battery_plant`** area annotation framing the discrete Coulomb-counting integrator and saturation pipeline.
-  - **Sensor Model Subsystem:** Added dedicated **`sensor_model`** area annotation framing physical sensing inputs and current offset injection.
-  - **Monitoring Subsystem:** Added dedicated **`Monitoring`** area annotation framing real-time diagnostic telemetry display blocks.
-- Enhanced overall model modularity, visual clarity, and presentation quality for hardware deployment and technical reviews.
+#### 1. Top-Level Live Diagnostic Dashboard Integration
+- Upgraded the top-level root canvas into an interactive real-time monitoring dashboard by adding dedicated root-level numerical displays:
+  - **Pack SOC Display (`Display2`):** Direct visual readout of the simulated battery State of Charge ($0.0 - 1.0$), eliminating the need to drill into the `Battery Plant` or `Monitoring` subsystems.
+  - **Measured Pack Current Display (`Display1`):** Direct numerical readout of conditioned current output from the `Sensor Model` ($I_{\text{measured}} = I_{\text{actual}} + 0.05\text{ A}$).
+  - **Protection Trip Status Display (`Display`):** Live Boolean flag indicator ($0 = \text{Safe/Normal}, 1 = \text{TRIPPED}$) driven by the unified 4-input OR protection logic.
+- Configured display decimation to `1` for cycle-by-cycle live animation during simulation runs.
 
-#### 2. Model Baseline Verification
-- Verified discrete solver parameters ($T_s = 1\text{ s}$, discrete fixed-step solver) and signal routing across all subsystem boundaries.
-- Re-verified signal propagation from dynamic load profile $\rightarrow$ `Battery Plant` $\rightarrow$ `Sensor Model` $\rightarrow$ `BMS Controller` $\rightarrow$ `Protection Sys.` $\rightarrow$ `Monitoring`.
+#### 2. Root Signal Branching & Harness Routing Refinement
+- Cleanly branched critical plant, sensing, and protection buses at the root level:
+  - `Battery Plant (out:1)` $\rightarrow$ Branch to `Display2` (Live SOC), `Monitoring (in:5)`, and `Scope` (Trajectory).
+  - `Sensor Model (out:1)` $\rightarrow$ Branch to `Display1` (Live Current), `Monitoring (in:4)`, and `BMS Controller (in:1)`.
+  - `Protection Sys. (out:1)` $\rightarrow$ Branch to `Display` (Live Trip Status) and `Monitoring (in:2)`.
+- Re-routed excitation drive lines from the piecewise Step summation blocks and repositioned `Current_Profile_Scope` for enhanced signal clarity and presentation.
+- Adjusted and expanded the root **`BMS`** visual boundary area to accommodate the expanded telemetry dashboard.
 
 ---
 
@@ -30,6 +33,7 @@
 | Subsystem / Feature | Status | Implementation Details |
 |:---|:---:|:---|
 | **Simulink Project Setup** | ✅ Completed | Fixed-step discrete solver ($T_s = 1\text{ s}$), top-level architecture |
+| **Top-Level Live Dashboard** | ✅ Completed | Dedicated live numerical displays for SOC, Current, and Trip status |
 | **Model Framing & Annotations** | ✅ Completed | System-wide area annotations (`BMS`, `battery_plant`, `sensor_model`, `Monitoring`) |
 | **Battery Plant SOC Model** | ✅ Completed | 4S1P LiFePO₄ pack model with discrete Coulomb counting |
 | **Constant-Current SOC Validation** | ✅ Completed | 1 A discharge over 3600 s verified (80% → 73.33%) |
@@ -46,8 +50,8 @@
 
 ### Next Planned Work
 
-1. Complete dynamic drive-cycle simulation runs and evaluate SOC degradation under variable step current loads.
-2. Inject fault conditions systematically into the model (undervoltage, overvoltage, overcurrent, overtemperature) to record Protection Trip trigger latency.
+1. Execute full dynamic drive-cycle simulation runs and evaluate SOC degradation under variable step current loads.
+2. Systematically inject fault condition signals (overvoltage, undervoltage, overcurrent, overtemperature) to observe live root-level trip flags and response times.
 3. Advance Sensor Model with realistic noise, quantization, and temperature-dependent drift.
 4. Begin design of cell balancing algorithms (passive shunting vs. active balancing).
 5. Lay groundwork for Extended Kalman Filter (EKF) and neural network-based SOC/SOH estimators.
@@ -55,7 +59,33 @@
 ---
 
 ### Short Summary (Daily Progress Log)
-> Standardized model hierarchy and visual organization across the entire Simulink project by implementing structured Area Annotations for the top-level `BMS` system, `battery_plant`, `sensor_model`, and `Monitoring` subsystems. Verified signal flow integrity across all functional blocks in preparation for multi-condition fault injection and advanced sensor modeling.
+> Upgraded the top-level Simulink model into an interactive live monitoring dashboard by integrating direct numerical displays for pack SOC, measured pack current, and protection trip status. Refined signal bus branching and cleaned up canvas routing across the root `BMS` system boundary.
+
+---
+---
+
+## Day 2 — 28 November 2026
+
+**Project:** Intelligent Battery Management System (BMS) with Advanced Fault Diagnosis and Adaptive Protection for Electric Mobility  
+**Platform:** MATLAB Simulink (R2026b)  
+**Battery Configuration:** 4S1P LiFePO₄ battery pack (15 Ah)  
+**Date:** 28 November 2026
+
+---
+
+### Work Completed
+
+#### 1. Model Architecture Framing & Subsystem Area Annotations
+- Enforced clean Model-Based Design (MBD) standards across all model hierarchy levels by introducing designated **Area Annotations**:
+  - **Top-Level BMS System Boundary:** Enclosed the complete top-level simulation architecture (`Battery Plant`, `Sensor Model`, `BMS Controller`, `Protection Sys.`, `Monitoring`, and dynamic excitation blocks) within an annotated **`BMS`** visual boundary.
+  - **Battery Plant Subsystem:** Added dedicated **`battery_plant`** area annotation framing the discrete Coulomb-counting integrator and saturation pipeline.
+  - **Sensor Model Subsystem:** Added dedicated **`sensor_model`** area annotation framing physical sensing inputs and current offset injection.
+  - **Monitoring Subsystem:** Added dedicated **`Monitoring`** area annotation framing real-time diagnostic telemetry display blocks.
+- Enhanced overall model modularity, visual clarity, and presentation quality for hardware deployment and technical reviews.
+
+#### 2. Model Baseline Verification
+- Verified discrete solver parameters ($T_s = 1\text{ s}$, discrete fixed-step solver) and signal routing across all subsystem boundaries.
+- Re-verified signal propagation from dynamic load profile $\rightarrow$ `Battery Plant` $\rightarrow$ `Sensor Model` $\rightarrow$ `BMS Controller` $\rightarrow$ `Protection Sys.` $\rightarrow$ `Monitoring`.
 
 ---
 ---
