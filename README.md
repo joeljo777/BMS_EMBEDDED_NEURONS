@@ -123,7 +123,7 @@ The project employs a modular Model-Based Design (MBD) architecture consisting o
 BMS_EMBEDDED_NEURONS/
 ├── Documentation/                 # Technical specs, architecture diagrams, and daily logs
 │   └── Daily_Development_Log.md   # Daily development progress log (Day 1, Day 2, Day 3)
-├── Firmware/                      # C/C++ target implementations (STM32, TI, ESP32)
+├── Firmware/(not yet commited)    # C/C++ target implementations (STM32, TI, ESP32)
 ├── MATLAB_Model/                  # Simulink system simulations & validation harnesses
 │   └── Intelligent_BMS_4S_LiFePO4.slx   # 4S LiFePO4 MBD simulation model
 ├── Test_Data/                     # Battery test cycling data, HIL profiles, benchmark logs
