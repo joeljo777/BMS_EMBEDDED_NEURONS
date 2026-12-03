@@ -155,3 +155,7 @@
   - Protection Trip (`Protection_Trip`)
 - Connected dedicated **Display blocks** to monitor all five critical parameters.
 - Fully integrated the **BMS Controller** and **Protection System** with the top-level system model.
+
+
+#### 7.Firmware section added
+- nothing 
