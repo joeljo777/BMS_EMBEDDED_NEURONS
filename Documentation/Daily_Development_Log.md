@@ -100,7 +100,7 @@
 ---
 
 ### Work Completed
-
+w
 #### 1. Battery Plant – SOC Modeling
 - Developed the battery State of Charge (SOC) calculation model using Coulomb counting.
 - Implemented the current-to-SOC conversion using a **Gain block** ($k = -\frac{1}{15 \times 3600}$) and **Discrete-Time Integrator**.
