@@ -2,17 +2,17 @@
 
 [![MATLAB](https://img.shields.io/badge/MATLAB-R2026b-orange.svg)](https://www.mathworks.com/products/matlab.html)
 [![Simulink](https://img.shields.io/badge/Simulink-MBD-blue.svg)](https://www.mathworks.com/products/simulink.html)
-[![Chemistry](https://img.shields.io/badge/Chemistry-4S1P%20LiFePO4%20(15Ah)-green.svg)](#key-specifications)
+[![Chemistry](https://img.shields.io/badge/Chemistry-4S1P%20LiFePO4%20(15Ah)-green.svg)](#key-specifications--protection-thresholds)
 [![Architecture](https://img.shields.io/badge/Architecture-Model--Based%20Design%20(MBD)-purple.svg)](#system-architecture)
 [![Status](https://img.shields.io/badge/Status-Active%20Development-brightgreen.svg)](#current-model-status)
 
-An Intelligent Battery Management System (BMS) with Advanced Fault Diagnosis and Adaptive Protection for Electric Mobility, combining **Model-Based Design (MBD)**, physics-informed battery modeling, and embedded intelligence.
+An Intelligent Battery Management System (BMS) with Fault Diagnosis, Simulated Load Disconnect, and Dataset-Mapped ML Advisory Integration for Electric Mobility, combining **Model-Based Design (MBD)** in MATLAB/Simulink with embedded telemetry targets.
 
 ---
 
 ## 📌 Overview
 
-**BMS_EMBEDDED_NEURONS** bridges the gap between high-fidelity dynamic simulation and production-grade embedded microcontroller firmware. Starting from a **4S1P LiFePO₄ (15 Ah)** battery plant in MATLAB/Simulink, the project implements closed-loop current sensing, Coulomb-counting State of Charge (SOC) tracking, multi-threshold fault protection (UVP, OVP, OCP, OTP), a unified protection trip mechanism, and root-level live telemetry dashboards destined for embedded firmware deployment ("Embedded Neurons").
+**BMS_EMBEDDED_NEURONS** bridges high-fidelity Simulink simulation with embedded microcontroller firmware and data-driven fault diagnosis. Starting from a **4S1P LiFePO₄ (15 Ah)** battery plant in MATLAB/Simulink (`R2026b`), the project implements discrete-time Coulomb-counting SOC estimation, current-sensor offset and out-of-range plausibility diagnostics, multi-threshold fault detection (UVP, OVP, OCP, OTP), a unified `Protection_Trip` disconnect switch, and curated battery datasets mapped toward embedded/edge ML advisory inference.
 
 ---
 
@@ -20,100 +20,115 @@ An Intelligent Battery Management System (BMS) with Advanced Fault Diagnosis and
 
 | Parameter / Protection | Value / Limit | Description |
 | :--- | :--- | :--- |
-| **Cell Chemistry** | $\text{LiFePO}_4$ (Lithium Iron Phosphate) | Inherently stable, high thermal runaway margin |
-| **Pack Topology** | **4S1P** (4 cells in series, 1 parallel) | Nominal ~12.8 V, Peak ~14.4 V - 14.6 V |
-| **Nominal Capacity** | **15 Ah** (54,000 Coulombs) | Capacity base for discrete-time coulomb integration |
+| **Cell Chemistry** | $\text{LiFePO}_4$ (Lithium Iron Phosphate) | High thermal stability and safety margin |
+| **Pack Topology** | **4S1P** (4 cells in series, 1 parallel) | Nominal ~12.8 V |
+| **Nominal Capacity** | **15 Ah** (54,000 Coulombs) | Capacity base for discrete-time Coulomb counting |
 | **Initial SOC ($\text{SOC}_0$)** | **80%** (`0.8`) | Configured default initialization |
-| **SOC Limits** | `[0.0, 1.0]` (0% - 100%) | Hard bounded by saturation blocks |
-| **Cell Undervoltage (UVP)** | **$2.50\text{ V}$** | Triggers `Cell_Undervoltage_Fault` |
-| **Cell Overvoltage (OVP)** | **$3.65\text{ V}$** | Triggers `Cell_Overvoltage_Fault` |
-| **Overcurrent (OCP)** | **$2.00\text{ A}$** | Triggers `Overcurrent_Fault` |
-| **Overtemperature (OTP)** | **$60.0^\circ\text{C}$** | Triggers `Overtemperature_Fault` |
-| **Protection Output** | Unified `Protection_Trip` | 4-input Logical OR combining all active faults |
-| **Telemetry Dashboard** | Root-Level Live Displays | Direct numerical readouts for SOC, Current, and Trip status |
-| **Simulation Solver** | Discrete (Fixed-Step) | Step size: $1\text{ s}$, Duration: $0 - 3600\text{ s}$ |
+| **SOC Limits** | `[0.0, 1.0]` (0% - 100%) | Bounded by Saturation block |
+| **Cell Undervoltage (UVP)** | **$< 2.50\text{ V}$** | Triggers `Cell_Undervoltage_Fault` |
+| **Cell Overvoltage (OVP)** | **$> 3.65\text{ V}$** | Triggers `Cell_Overvoltage_Fault` |
+| **Overcurrent (OCP)** | **$> 2.00\text{ A}$** | Triggers `Overcurrent_Fault` (on measured current) |
+| **Overtemperature (OTP)** | **$> 50.0^\circ\text{C}$** | Triggers `Overtemperature_Fault` (updated from $60^\circ\text{C}$ in `.slx`) |
+| **Sensor Offset Model** | **$+0.05\text{ A}$** | $I_{\text{measured}} = I_{\text{actual}} + 0.05\text{ A}$ |
+| **Sensor Plausibility Range** | **$[-3.0\text{ A},\ +3.0\text{ A}]$** | Out-of-range check flags `Current_Sensor_Suspect` |
+| **Protection Output** | Unified `Protection_Trip` | 4-input Logical OR controlling disconnect `Switch` (`0 A` on trip) |
+| **Simulation Solver** | Discrete (Fixed-Step) | Sample time: $1\text{ s}$, Duration: $0 - 3600\text{ s}$ |
 
 ---
 
 ## 🏗️ System Architecture
 
-The project employs a modular Model-Based Design (MBD) architecture consisting of five core subsystems, framed within designated area annotations and equipped with an interactive top-level monitoring dashboard:
+The model is framed inside a top-level **`BMS`** boundary and integrates load excitation, closed-loop disconnect switching, plant estimation, sensor diagnostics, fault evaluation, protection OR logic, and real-time monitoring:
 
 ```
-+=========================================================================================================+
-|                                              BMS BOUNDARY                                               |
-|                                                                                                         |
-|  +---------------------------------------------------------------------------------------------------+  |
-|  |                                        DYNAMIC LOAD PROFILE                                       |  |
-|  |            Step Current Profiles (t = 0s, 500s, 1000s, 1500s -> 1A, 3A, 5A, 2A Load)              |  |
-|  +--------------------------------------------------+------------------------------------------------+  |
-|                                                     |                                                   |
-|                                                     v                                                   |
-|                                    +---------------------------------+                                  |
-|                                    |       Battery Plant (4S)        |====[SOC]=====> [ Display2 (SOC) ]|
-|                                    |      [Area: battery_plant]      |                                  |
-|                                    |  - LiFePO4 dynamic cell model   |                                  |
-|                                    |  - Discrete Integrator (Coulomb)|                                  |
-|                                    +----------------+----------------+                                  |
-|                                                     |                                                   |
-|                +------------------------------------+------------------------------------+              |
-|                |                                    |                                    |              |
-|                v                                    v                                    v              |
-|        +---------------+                    +------------------+                 +---------------+      |
-|        | Sensor Model  |                    |  BMS Controller  |                 |Protection Sys.|      |
-|        | [Area:        |---(Measured I)---->|  - UVP (< 2.5V)  |--(Fault Flags)->| - 4-Input OR  |      |
-|        |  sensor_model]|                    |  - OVP (> 3.65V) |                 | - Unified Trip|      |
-|        | - Current     |                    |  - OCP (> 2A)    |                 |   Protection  |      |
-|        | - Voltage     |                    |  - OTP (> 60°C)  |                 +-------+-------+      |
-|        | - Temp (NTC)  |                    +--------+---------+                         |              |
-|        +-------+-------+                             |                                   |              |
-|                | [Measured I]                        |                                   | [Trip Flag]  |
-|                v                                     |                                   v              |
-|       [ Display1 (Current) ]                         |                          [ Display (Trip) ]      |
-|                |                                     |                                   |              |
-|                +-------------------------------------+-----------------------------------+              |
-|                                                      |                                                  |
-|                                                      v                                                  |
-|                                     +---------------------------------+                                 |
-|                                     |           Monitoring            |                                 |
-|                                     |       [Area: Monitoring]        |                                 |
-|                                     |  - SOC, Current, Voltage, Temp  |                                 |
-|                                     |  - Protection Trip Realtime     |                                 |
-|                                     |  - Scopes & Multi-Display Panel |                                 |
-|                                     +---------------------------------+                                 |
-+=========================================================================================================+
++================================================================================================================+
+|                                                  BMS BOUNDARY                                                  |
+|                                                                                                                |
+|  +--------------------------+      +------------------------+      +----------------------------------------+  |
+|  |   Current Profile (4x    |----->|   Protection Switch    |----->|           Battery Plant (4S)           |  |
+|  |   Step Blocks -> Add)    |      |  (Pass I if Trip == 0; |      |         [Area: battery_plant]          |  |
+|  +--------------------------+      |   0 A Constant if Trip)  |      |  - Discrete Integrator (Coulomb Count) |  |
+|                                    +-----+-------------+----+      +-------------------+--------------------+  |
+|                                          ^             |                               | [SOC]                 |
+|                                          |             | [Protected I]                 +---> [ Display2 ]      |
+|                                          |             v                               |---> [ Scope ]         |
+|  +---------------------------------+     |      +------+----------------+              |                       |
+|  |         Protection Sys.         |-----+      |     Sensor Model      |              |                       |
+|  |   4-Input OR -> Protection_Trip |     |      | [Area: sensor_model]  |              |                       |
+|  |   -> [ Display (Trip) ]         |     |      | I_meas = I_act + 0.05 |              |                       |
+|  +----------------^----------------+     |      +------+----------------+              |                       |
+|                   |                      |             | [I_measured]                  |                       |
+|                   | [4 Fault Flags]      |             +---> [ Display1 ]              |                       |
+|  +----------------+----------------+     |             |                               |                       |
+|  |         BMS Controller          |<----+-------------+                               |                       |
+|  | - OCP (> 2 A)   - UVP (< 2.5 V) |     |             |                               |                       |
+|  | - OVP (> 3.65V) - OTP (> 50 °C) |     |             v                               |                       |
+|  +---------------------------------+     |   +---------+---------------------------+   |                       |
+|                                          |   | Current Sensor Plausibility Check   |   |                       |
+|  +---------------------------------+     |   | (> 3.0 A) OR (< -3 A)               |   |                       |
+|  |           Monitoring            |<----+   | -> Scopes + Current_Sensor_Suspect  |   |                       |
+|  |       [Area: Monitoring]        |         +-------------------------------------+   |                       |
+|  | - SOC, I, Cell_V, Temp, Trip    |<--------------------------------------------------+                       |
+|  +---------------------------------+                                                                           |
++================================================================================================================+
 ```
 
-### 1. Battery Plant (`Battery Plant` / `battery_plant`)
-- Modeled for a **4S1P LiFePO₄ 15 Ah** pack.
-- Implements Coulomb Counting via a **Discrete-Time Integrator**:
-  $$\text{SOC}[k] = \text{SOC}[k-1] - \frac{I[k]\Delta t}{Q}$$
-  with capacity $Q = 54{,}000\text{ C}$ ($15\text{ Ah} \times 3600\text{ s}$), initial condition $\text{SOC}_0 = 0.8$, and saturation limits $[0, 1]$.
-  *(Current convention: Positive = Discharge; Negative = Charge)*.
-- Drives top-level live readout **`Display2`** and the trajectory **`Scope`**.
+### Subsystems & Signal Flow
 
-### 2. Sensor Model (`Sensor Model` / `sensor_model`)
-- Simulates physical sensor acquisition and measurement non-idealities:
-  $$I_{\text{measured}} = I_{\text{actual}} + 0.05\text{ A}$$
-  Provides a configurable offset/drift model for testing BMS robustness.
-- Drives top-level live readout **`Display1`** and feeds the controller.
+1. **Battery Plant (`Battery Plant` / `battery_plant`)**
+   - Discrete-time Coulomb-counting SOC estimator for a **4S1P LiFePO₄ 15 Ah** pack:
+     $$\text{SOC}[k] = \text{SOC}[k-1] - \frac{I[k]\Delta t}{Q}$$
+     with $Q = 54{,}000\text{ C}$ ($15\text{ Ah} \times 3600\text{ s}$), gain $k = -\frac{1}{15 \times 3600}$, initial condition $\text{SOC}_0 = 0.8$, and saturation $[0, 1]$.
+   - Feeds top-level **`Display2`**, trajectory **`Scope`**, and **`Monitoring`**.
 
-### 3. BMS Controller (`BMS Controller`)
-- Hosts dedicated fault detection logic organized with modular visual annotations:
-  - **Cell Undervoltage Fault (UVP):** $V_{\text{cell}} < 2.5\text{ V}$
-  - **Cell Overvoltage Fault (OVP):** $V_{\text{cell}} > 3.65\text{ V}$
-  - **Overcurrent Fault (OCP):** $I_{\text{pack}} > 2\text{ A}$
-  - **Overtemperature Fault (OTP):** $T_{\text{batt}} > 60^\circ\text{C}$
-- Real-time display blocks inside the subsystem for each monitored condition.
+2. **Sensor Model & Plausibility Check (`Sensor Model` / `sensor_model`)**
+   - Injects a fixed offset of $+0.05\text{ A}$ ($I_{\text{measured}} = I_{\text{actual}} + 0.05\text{ A}$) for robustness testing, feeding **`Display1`**, **`BMS Controller`**, and **`Monitoring`**.
+   - **Sensor Range Diagnostic:** Compares measured current against $> 3.0\text{ A}$ (`Current_Above_Range`) and $< -3\text{ A}$ (`Current_Below_Range1`), OR-ing both flags into **`Current_Sensor_Suspect`**.
 
-### 4. Protection System (`Protection Sys.`)
-- Combines all four fault signals using a **4-input Logical OR block**.
-- Generates a unified **`Protection_Trip`** output signal, driving top-level live indicator **`Display`** ($0 = \text{Normal}, 1 = \text{TRIPPED}$).
+3. **BMS Controller (`BMS Controller`)**
+   - Evaluates measured pack current, `Cell_Voltage` test input, and `Battery_Temperature` test input using strict relational operators:
+     - **Overcurrent (`Overcurrent_Fault`):** $I_{\text{measured}} > 2\text{ A}$
+     - **Cell Undervoltage (`Cell_Undervoltage_Fault`):** $V_{\text{cell}} < 2.5\text{ V}$
+     - **Cell Overvoltage (`Cell_Overvoltage_Fault`):** $V_{\text{cell}} > 3.65\text{ V}$
+     - **Overtemperature (`Overtemperature_Fault`):** $T_{\text{batt}} > 50^\circ\text{C}$
 
-### 5. Monitoring & Visualization (`Monitoring` / Root Scopes)
-- Root-level numerical dashboard displays for instant status checking during live simulation runs.
-- Detailed multi-channel monitoring subsystem with individual displays for **SOC**, **Pack Current**, **Cell Voltage**, **Temperature**, and **Protection Trip**.
-- Dedicated scopes (`Current_Profile_Scope`, `Scope`) tracking multi-stage dynamic drive cycles and state responses.
+4. **Protection System & Simulated Disconnect (`Protection Sys.` + `Switch`)**
+   - Combines all four fault flags via a **4-input Logical OR** into **`Protection_Trip`**.
+   - Drives a root-level **`Switch`** block (`u2 > 0`): passes requested profile current during normal operation (`Trip = 0`) and disconnects to **`0 A`** (`Constant1`) when any fault trips (`Trip = 1`), monitored via **`Display`** and **`Display3`**.
+
+5. **Monitoring (`Monitoring` / Root Scopes & Displays)**
+   - Root-level displays (`Display`, `Display1`, `Display2`, `Display3`, `Current_Sensor_Suspect`) and scopes (`Scope`, `Current_Above_Range`, `Current_Below_Range1`).
+   - 5-channel `Monitoring` subsystem displays `SOC`, `Pack_Current`, `Cell_Voltage`, `Battery_Temperature`, and `Protection_Trip`.
+
+---
+
+## 🧪 Test & Validation Summary
+
+From [BMS_Simulink_Subsystems_and_Test_Report.docx](BMS_Simulink_Subsystems_and_Test_Report.docx) (demonstration model checks using $1\text{ A}$ test profile and single cell-voltage/temperature inputs):
+
+| Test Case | Test Inputs | Expected Behavior | Observed Result | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **Normal Operation** | $1\text{ A}$ profile, $35^\circ\text{C}$, $V_{\text{cell}} = 3.0\text{–}3.5\text{ V}$, $3600\text{ s}$ | `Trip = 0`, current passes, $\text{SOC} \approx 0.7333$ | $I_{\text{meas}} = 1.05\text{ A}$, $\text{SOC} = 0.7333$, `Trip = 0` | ✅ PASS |
+| **Undervoltage (UVP)** | $V_{\text{cell}} = 2.4\text{ V}$, $1\text{ A}$ requested, $35^\circ\text{C}$ | `UV = 1`, `Trip = 1`, protected current $= 0\text{ A}$ | `Trip = 1`, Plant current $= 0\text{ A}$, SOC held at $0.8$, $I_{\text{meas}} = 0.05\text{ A}$ | ✅ PASS |
+| **Overvoltage (OVP)** | $V_{\text{cell}} = 3.7\text{ V}$, $35^\circ\text{C}$ | `OV = 1`, `Trip = 1`, protected current $= 0\text{ A}$ | `Trip = 1`, Plant current $= 0\text{ A}$, $I_{\text{meas}} = 0.05\text{ A}$ | ✅ PASS |
+| **Overtemperature (OTP)** | $T > \text{threshold}$ ($65^\circ\text{C}$ planned), normal $V$ | `OT = 1`, `Trip = 1`, protected current $= 0\text{ A}$ | Pending recorded validation | ⏳ PENDING |
+| **Overcurrent (OCP)** | $I_{\text{measured}} > 2\text{ A}$, normal $V/T$ | `OC = 1`, `Trip = 1`, protected current $= 0\text{ A}$ | Pending recorded validation | ⏳ PENDING |
+
+> **Note:** At $0\text{ A}$ actual disconnected current, `Sensor Model` reports $0.05\text{ A}$ due to the modeled offset; disconnect is verified directly at the `Switch` output (`Display3`) and `Battery Plant` input.
+
+---
+
+## 📊 Datasets & ML Advisory Roadmap
+
+Public datasets archived and mapped in [Data_SETS/BMS_Dataset_Mapping.docx](Data_SETS/BMS_Dataset_Mapping.docx) to support future advisory ML fault diagnosis and SOH/RUL estimation (intended telemetry flow: *BMS measurements $\rightarrow$ serial/Wi-Fi telemetry $\rightarrow$ laptop/ESP32 inference $\rightarrow$ OLED display*, keeping deterministic protection cutoffs independent):
+
+| Dataset / Resource | Location / Reference | Intended Role |
+| :--- | :--- | :--- |
+| **EV Lithium-Ion Battery Fault Diagnosis Dataset** | `Data_SETS/EV Lithium Ion Battery Fault Diagnosis Dataset.zip` | Baseline tabular fault classifier (`SOC`, `T`, `V` $\rightarrow$ healthy / fault classes) |
+| **Industrial LiFePO₄ BMS Dataset (25.6 V, 40 Ah, 8S)** | `Data_SETS/Industrial LiFePO₄ Battery Management System Datas.zip` | Chemistry-aligned cycle-level SOH, RUL, and cell-voltage spread reference |
+| **Tsinghua EV Battery Fault Dataset** | Mapped in `BMS_Dataset_Mapping.docx` | Time-window fault/anomaly trend reference |
+| **Vloong Public EV Failure Dataset** | Mapped in `BMS_Dataset_Mapping.docx` | Segment-level failure prediction once per-cell extrema are logged |
+| **CALCE & NASA Aging Datasets** | Mapped in `BMS_Dataset_Mapping.docx` | LFP cell trajectory validation, capacity fade, SOH/RUL trends |
 
 ---
 
@@ -121,36 +136,28 @@ The project employs a modular Model-Based Design (MBD) architecture consisting o
 
 ```
 BMS_EMBEDDED_NEURONS/
-├── Documentation/                 # Technical specs, architecture diagrams, and daily logs
-│   └── Daily_Development_Log.md   # Daily development progress log (Day 1, Day 2, Day 3)
-├── Firmware/(not yet commited)    # C/C++ target implementations (STM32, TI, ESP32)
-├── MATLAB_Model/                  # Simulink system simulations & validation harnesses
-│   └── Intelligent_BMS_4S_LiFePO4.slx   # 4S LiFePO4 MBD simulation model
-├── Test_Data/                     # Battery test cycling data, HIL profiles, benchmark logs
-└── README.md                      # Project documentation & status
+├── Data_SETS/                                                 # Curated datasets & ML mapping documentation
+│   ├── BMS_Dataset_Mapping.docx                               # Public dataset mapping for 4S LFP & ML workflow
+│   ├── EV Lithium Ion Battery Fault Diagnosis Dataset.zip     # Simple & multi-class EV battery fault datasets
+│   └── Industrial LiFePO₄ Battery Management System Datas.zip # 3,000-cycle LFP BMS dataset & specs
+├── Documentation/                                             # Development progress logs
+│   └── Daily_Development_Log.md                               # Daily log entries (Days 1–3)
+├── Firmware/                                                  # Embedded C/C++ target workspace (WIP)
+│   └── firmware.txt                                           # Initial firmware placeholder
+├── MATLAB_Model/                                              # Simulink MBD model
+│   └── Intelligent_BMS_4S_LiFePO4.slx                         # 4S LiFePO4 Simulink BMS & fault simulation
+├── BMS_Simulink_Subsystems_and_Test_Report.docx               # Subsystems, thresholds & test validation report
+└── README.md                                                  # Project overview, architecture & status
 ```
 
 ---
 
 ## 📝 Daily Development Log
 
-### Day 3 — 29 November 2026: Root-Level Diagnostic Dashboard & Signal Telemetry
-- **Live Root Dashboard:** Integrated dedicated numerical display blocks directly onto the main canvas:
-  - `Display2`: Live pack State of Charge ($0.0 - 1.0$)
-  - `Display1`: Live conditioned pack current ($I_{\text{measured}}$)
-  - `Display`: Live protection trip Boolean status ($0 / 1$)
-- **Harness Routing:** Refined signal bus branching between the plant, sensor model, controller, and protection units.
-- *(See [Daily_Development_Log.md](Documentation/Daily_Development_Log.md) for full Day 3 breakdown).*
-
-### Day 2 — 28 November 2026: Subsystem Area Annotations & Architecture Framing
-- **Model Organization:** Standardized visual boundaries across the model using Simulink Area Annotations (`BMS`, `battery_plant`, `sensor_model`, `Monitoring`).
-- **Verification:** Confirmed signal bus and diagnostic line routing across discrete execution boundaries ($T_s = 1\text{ s}$).
-
-### Day 1 — 26 November 2026: Plant Modeling, Fault Detection & Protection Trip
-- **Plant & SOC:** Developed 4S1P LiFePO₄ 15 Ah plant with Coulomb counting, validated under $1\text{ A}$ discharge ($80\% \rightarrow 73.33\%$).
-- **Excitation:** Designed piecewise variable load profile ($1\text{ A}, 3\text{ A}, 5\text{ A}, 2\text{ A}$).
-- **Fault Detection:** Implemented UVP ($2.5\text{ V}$), OVP ($3.65\text{ V}$), OCP ($2\text{ A}$), and OTP ($60^\circ\text{C}$).
-- **Protection & Monitoring:** Implemented 4-input Logical OR for unified `Protection_Trip` and integrated 5-channel diagnostic monitoring displays.
+- **9 Dec 2026 — MBD Updates & Test Validation Report:** Added closed-loop disconnect `Switch` (`0 A` on trip), current-sensor plausibility window check (`[-3 A, +3.0 A]` $\rightarrow$ `Current_Sensor_Suspect`), adjusted OTP threshold to $50^\circ\text{C}$, and documented normal/UVP/OVP test results in [BMS_Simulink_Subsystems_and_Test_Report.docx](BMS_Simulink_Subsystems_and_Test_Report.docx).
+- **8–9 Dec 2026 — Datasets & Mapping:** Added `Data_SETS/` with EV fault diagnosis and Industrial LiFePO₄ cycle datasets plus [BMS_Dataset_Mapping.docx](Data_SETS/BMS_Dataset_Mapping.docx).
+- **3 Dec 2026 — Firmware Scaffold:** Initialized `Firmware/firmware.txt`.
+- **26–29 Nov 2026 — Days 1–3:** Built 4S1P Coulomb-counting plant, variable step load profile, UVP/OVP/OCP/OTP comparators, 4-input OR `Protection_Trip`, area annotations, and root-level displays. *(See [Daily_Development_Log.md](Documentation/Daily_Development_Log.md) for detailed logs).*
 
 ---
 
@@ -158,37 +165,33 @@ BMS_EMBEDDED_NEURONS/
 
 | Subsystem / Feature | Status | Implementation Details |
 |:---|:---:|:---|
-| **Simulink Project Setup** | ✅ Completed | Fixed-step discrete solver ($T_s = 1\text{ s}$), top-level architecture |
-| **Top-Level Live Dashboard** | ✅ Completed | Dedicated live numerical displays for SOC, Current, and Trip status |
-| **Model Framing & Annotations** | ✅ Completed | System-wide area annotations (`BMS`, `battery_plant`, `sensor_model`, `Monitoring`) |
-| **Battery Plant SOC Model** | ✅ Completed | 4S1P LiFePO₄ pack model with discrete Coulomb counting |
-| **Constant-Current SOC Validation** | ✅ Completed | 1 A discharge over 3600 s verified (80% → 73.33%) |
-| **Variable-Current Profile Setup** | ✅ Completed | Piecewise step profile (1 A, 3 A, 5 A, 2 A) |
-| **Fault Detection Logic** | ✅ Completed | UVP (2.5 V), OVP (3.65 V), OCP (2 A), OTP (60 °C) |
-| **Protection System OR Logic** | ✅ Completed | 4-input Logical OR generating unified `Protection_Trip` |
-| **Protection-Trip Monitoring** | ✅ Completed | Top-level visual monitoring display block |
-| **Monitoring Subsystem Integration**| ✅ Completed | Display blocks for SOC, Current, Voltage, Temp, Trip |
-| **Sensor Offset Error Model** | 🟡 Initial Model | +0.05 A measurement offset implemented |
-| **Adaptive Protection** | ⏳ Pending | Dynamic safety derating & adaptive thresholds |
-| **Advanced Fault Diagnosis** | ⏳ Pending | Model-based & neural-network diagnostic algorithms |
+| **Battery Plant SOC Model** | ✅ Completed | 4S1P LiFePO₄ discrete Coulomb counting ($T_s = 1\text{ s}$, $[0, 1]$ saturation) |
+| **Constant & Variable Profiles** | ✅ Completed | $1\text{ A}$ validated ($80\% \rightarrow 73.33\%$); piecewise Step + Add profile ready |
+| **Fault Detection Logic** | ✅ Completed | UVP ($< 2.5\text{ V}$), OVP ($> 3.65\text{ V}$), OCP ($> 2\text{ A}$), OTP ($> 50^\circ\text{C}$) |
+| **Protection System & Disconnect** | ✅ Completed | 4-input OR `Protection_Trip` driving root disconnect `Switch` (`0 A`) |
+| **Sensor Offset & Range Check** | ✅ Completed | $+0.05\text{ A}$ offset + `[-3 A, +3.0 A]` `Current_Sensor_Suspect` check |
+| **Monitoring & Live Dashboard** | ✅ Completed | Root numerical displays, scopes, and 5-channel `Monitoring` subsystem |
+| **UVP & OVP Fault Tests** | ✅ Validated | Verified `Protection_Trip = 1` and `0 A` disconnect in Simulink |
+| **Datasets & ML Mapping** | ✅ Added | Fault & Industrial LFP datasets + dataset mapping report |
+| **OTP & OCP Fault Tests** | ⏳ Pending | Individual fault outputs & trip responses to be recorded |
+| **4-Cell & Thermal Plant** | ⏳ Pending | Expand single `Cell_Voltage` / constant `T` to 4 independent cells + thermal model |
+| **Embedded Firmware & ML** | ⏳ Pending | MCU telemetry/protection firmware and advisory ML inference pipeline |
 
 ---
 
 ## 🎯 Next Planned Work
 
-1. Complete dynamic drive-cycle simulation runs and evaluate SOC degradation under variable step current loads.
-2. Inject fault conditions systematically into the model (undervoltage, overvoltage, overcurrent, overtemperature) to record Protection Trip trigger latency.
-3. Advance Sensor Model with realistic noise, quantization, and temperature-dependent drift.
-4. Begin design of cell balancing algorithms (passive shunting vs. active balancing).
-5. Lay groundwork for Extended Kalman Filter (EKF) and neural network-based SOC/SOH estimators.
+1. Run and document dedicated **Overtemperature (`OTP`)** and **Overcurrent (`OCP`)** fault tests (recording both individual fault flags and `Protection_Trip`).
+2. Add trip latch/reset logic and resolve algebraic-loop / Simulink status warnings.
+3. Expand from single `Cell_Voltage` and constant temperature inputs to **4 independent cells** with per-cell UV/OV checks and a dynamic thermal model.
+4. Build out embedded target firmware in `Firmware/` and prototype the ML fault-diagnosis pipeline using `Data_SETS/`.
 
 ---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- **MATLAB & Simulink**: Version **R2026b** (or compatible release with Simscape / DSP System Toolbox).
-- Optional: Embedded Coder (for automatic C/C++ code generation).
+- **MATLAB & Simulink**: Version **R2026b** (or compatible release).
 
 ### Running the Simulink Model
 1. Clone the repository:
@@ -196,16 +199,13 @@ BMS_EMBEDDED_NEURONS/
    git clone https://github.com/joeljo777/BMS_EMBEDDED_NEURONS.git
    cd BMS_EMBEDDED_NEURONS
    ```
-2. Open MATLAB and navigate to the project directory.
+2. Open MATLAB and navigate to the repository root.
 3. Open the model:
    ```matlab
    open('MATLAB_Model/Intelligent_BMS_4S_LiFePO4.slx');
    ```
-4. Run the simulation to view the battery plant response and SOC tracking under dynamic step current profiles.
-5. Double-click **`Current_Profile_Scope`** and **`Scope`** to analyze dynamic behavior.
+4. Run the simulation to observe SOC, protected current (`Display3`), measured current (`Display1`), `Current_Sensor_Suspect`, and `Protection_Trip` (`Display`).
 
 ---
 
 # **The CHASE Continues**
-
-
